@@ -1242,27 +1242,21 @@ fn complete_task<T>(state: &Arc<Mutex<JoinState<T>>>, output: std::thread::Resul
     }
 }
 
-fn run_future_with_budget<F: Future>(future: F, poll_budget: u32) -> F::Output {
+fn run_future_with_budget<F: Future>(future: F, _poll_budget: u32) -> F::Output {
     let thread = std::thread::current();
     let waker = Waker::from(Arc::new(ThreadWaker(thread)));
     let mut cx = Context::from_waker(&waker);
     let mut future = Box::pin(future);
-    let mut polls = 0u32;
-    let budget = poll_budget.max(1);
 
     loop {
         match future.as_mut().poll(&mut cx) {
             Poll::Ready(output) => return output,
             Poll::Pending => {
-                polls = polls.saturating_add(1);
-                if polls >= budget {
-                    // Yield to other threads if we exhausted budget (cooperative)
-                    std::thread::yield_now();
-                    polls = 0;
-                } else {
-                    // Park until woken
-                    std::thread::park();
-                }
+                // Park until woken by a waker. Never busy-spin: there is only
+                // one future on this thread so yielding without parking would
+                // cause 100% CPU consumption when I/O is waiting (e.g. the
+                // FallbackPoll wakeup path in TcpListener::poll_accept).
+                std::thread::park();
             }
         }
     }

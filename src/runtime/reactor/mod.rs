@@ -586,6 +586,7 @@ pub fn create_reactor() -> io::Result<Arc<dyn Reactor>> {
     target_os = "netbsd",
     target_os = "dragonfly"
 ))]
+/// Creates a platform-appropriate I/O reactor backed by kqueue.
 pub fn create_reactor() -> io::Result<Arc<dyn Reactor>> {
     Ok(Arc::new(KqueueReactor::new()?))
 }
